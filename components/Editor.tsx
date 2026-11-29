@@ -78,6 +78,7 @@ import {
 } from "@/lib/timeline";
 import { Assistant } from "./Assistant";
 import { CapturePanel } from "./CapturePanel";
+import { StartFeatures, StartSteps } from "./StartGuide";
 import {
   BlurIcon,
   CaptionAddIcon,
@@ -121,6 +122,11 @@ const BUTTON =
   "rounded-md bg-paper-3 px-3 py-1.5 text-sm whitespace-nowrap transition-colors duration-(--dur-fast) hover:bg-rule disabled:cursor-not-allowed disabled:text-ink-2 disabled:opacity-50 disabled:hover:bg-paper-3";
 const PRIMARY =
   "rounded-md bg-accent px-3 py-1.5 text-sm font-medium whitespace-nowrap text-accent-ink transition-opacity duration-(--dur-fast) hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
+
+/** 開始画面の、説明付きの選択肢。 */
+const CHOICE =
+  "flex flex-col gap-0.5 rounded-lg px-4 py-3 text-left transition duration-(--dur-fast) disabled:cursor-not-allowed disabled:opacity-50";
+const CHOICE_SUB = "bg-paper-3 hover:bg-rule disabled:hover:bg-paper-3";
 
 /** urls は動画（asset）の ID ごとの再生用 URL。動画を足すと増える。 */
 type Source = { projectId: string; urls: VideoSources };
@@ -370,6 +376,8 @@ function StartScreen({ error, onError, onOpen, onOpenFolder, onResume }: StartSc
   const [recording, setRecording] = useState<ScreenRecording | null>(null);
   const [capturing, setCapturing] = useState(false);
   const services = useServices();
+  // 録画の操作中は案内をたたみ、止めるボタンに集中できるようにする。
+  const working = capturing || recording !== null;
 
   const startRecording = async () => {
     onError(null);
@@ -408,14 +416,19 @@ function StartScreen({ error, onError, onOpen, onOpenFolder, onResume }: StartSc
   };
 
   return (
-    <main className="flex flex-1 items-center px-4 py-16">
-      <div className="mx-auto flex w-full max-w-xl flex-col gap-6">
+    <main className="flex flex-1 px-4 py-10">
+      <div className="m-auto flex w-full max-w-4xl flex-col gap-8">
         <div className="flex flex-col gap-3">
-          <h1 className="text-4xl font-semibold tracking-tight">Demovie</h1>
+          <p className="font-semibold text-accent">Demovie</p>
+          <h1 className="text-3xl font-semibold tracking-tight text-balance">
+            画面を録画するだけで、操作の説明動画が作れます
+          </h1>
           <p className="leading-7 text-ink-2">
-            画面を録画すると、AI が操作の手順と説明文を下書きします。文章を直すだけで、説明動画が完成します。動画はこの PC の中だけで処理します。音声の指示は、設定している場合のみ、文字にした内容を判定サービスへ送ります。
+            AI が手順と説明文を下書きするので、動画編集の知識は要りません。
           </p>
         </div>
+
+        {!working && <StartSteps />}
 
         {capturing ? (
           <CapturePanel
@@ -423,62 +436,79 @@ function StartScreen({ error, onError, onOpen, onOpenFolder, onResume }: StartSc
             onOpen={(blob, name) => onOpen([{ blob, name }])}
           />
         ) : recording ? (
-          <button type="button" className={PRIMARY} onClick={recording.stop}>
-            録画を止めて編集する
-          </button>
-        ) : (
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              className={PRIMARY}
-              disabled={busy !== null}
-              onClick={startRecording}
-            >
-              画面を録画
-            </button>
-            <button
-              type="button"
-              className={BUTTON}
-              disabled={busy !== null}
-              onClick={() => {
-                onError(null);
-                setCapturing(true);
-              }}
-            >
-              キャプチャ機器から録画
-            </button>
-            <label
-              className={`${BUTTON} cursor-pointer focus-within:outline-2 focus-within:outline-accent`}
-            >
-              動画を読み込む
-              <input
-                type="file"
-                accept="video/*"
-                multiple
-                className="sr-only"
-                onChange={importFiles}
-              />
-            </label>
-            <button
-              type="button"
-              className={BUTTON}
-              disabled={busy !== null}
-              onClick={() => {
-                onError(null);
-                void onOpenFolder();
-              }}
-            >
-              フォルダから開く
-            </button>
-            <button
-              type="button"
-              className={BUTTON}
-              disabled={busy !== null}
-              onClick={startSample}
-            >
-              {busy === "sample" ? "サンプルを作成中…" : "サンプルで試す"}
+          <div className="flex flex-col items-start gap-3 rounded-lg bg-paper-2 p-4">
+            <p className="text-sm leading-6 text-ink-2">
+              録画しています。説明したい操作を行い、終わったらここに戻って止めてください。
+            </p>
+            <button type="button" className={PRIMARY} onClick={recording.stop}>
+              録画を止めて編集する
             </button>
           </div>
+        ) : (
+          <section aria-labelledby="start-choices" className="flex flex-col gap-3">
+            <h2 id="start-choices" className="text-sm font-semibold">
+              始め方を選ぶ
+            </h2>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <button
+                type="button"
+                className={`${CHOICE} bg-accent text-accent-ink hover:opacity-90 sm:col-span-2`}
+                disabled={busy !== null}
+                onClick={startRecording}
+              >
+                <span className="font-semibold">画面を録画</span>
+                <span className="text-sm">この PC の画面やウィンドウを選んで、操作を録画します</span>
+              </button>
+              <label
+                className={`${CHOICE} ${CHOICE_SUB} cursor-pointer focus-within:outline-2 focus-within:outline-accent`}
+              >
+                <span className="font-medium">動画を読み込む</span>
+                <span className="text-sm text-ink-2">録画済みの動画を使います（複数選べます）</span>
+                <input
+                  type="file"
+                  accept="video/*"
+                  multiple
+                  className="sr-only"
+                  onChange={importFiles}
+                />
+              </label>
+              <button
+                type="button"
+                className={`${CHOICE} ${CHOICE_SUB}`}
+                disabled={busy !== null}
+                onClick={startSample}
+              >
+                <span className="font-medium">
+                  {busy === "sample" ? "サンプルを作成中…" : "サンプルで試す"}
+                </span>
+                <span className="text-sm text-ink-2">録画せずに、用意された動画で編集を試します</span>
+              </button>
+              <button
+                type="button"
+                className={`${CHOICE} ${CHOICE_SUB}`}
+                disabled={busy !== null}
+                onClick={() => {
+                  onError(null);
+                  setCapturing(true);
+                }}
+              >
+                <span className="font-medium">キャプチャ機器から録画</span>
+                <span className="text-sm text-ink-2">別の PC の画面を録画します（BIOS 画面も可）</span>
+              </button>
+              <button
+                type="button"
+                className={`${CHOICE} ${CHOICE_SUB}`}
+                disabled={busy !== null}
+                onClick={() => {
+                  onError(null);
+                  void onOpenFolder();
+                }}
+              >
+                <span className="font-medium">フォルダから開く</span>
+                <span className="text-sm text-ink-2">フォルダに保存した作業の続きを編集します</span>
+              </button>
+            </div>
+          </section>
         )}
 
         {error && (
@@ -487,9 +517,16 @@ function StartScreen({ error, onError, onOpen, onOpenFolder, onResume }: StartSc
           </p>
         )}
 
-        <ServiceStatusBar services={services} />
-
         <RecentProjects onError={onError} onResume={onResume} />
+
+        {!working && <StartFeatures />}
+
+        <footer className="flex flex-col gap-3 border-t border-rule pt-4">
+          <ServiceStatusBar services={services} />
+          <p className="text-xs leading-5 text-ink-2">
+            動画はブラウザの中で処理します。AI の機能を使うときだけ、フレーム画像や音声、文章を、設定した AI サーバへ送ります。独り言の判定を設定している場合は、音声の指示を文字にした内容を外部の判定サービスへ送ります。
+          </p>
+        </footer>
       </div>
     </main>
   );
